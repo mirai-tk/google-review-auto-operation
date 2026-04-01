@@ -1,0 +1,25 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Chrome extension packaging
+*.pem
+*.crx
+*.zip
+
+# Node (if ever added)
+node_modules/
+package-lock.json
+
+# Logs
+*.log
+
+
+prompt.md
