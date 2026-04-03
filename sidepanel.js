@@ -23,6 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const tbMaxPagesInput = document.getElementById('tb-maxPages');
   const tbScrollIntervalInput = document.getElementById('tb-scrollInterval');
 
+  // Ikyu
+  const ikMaxScrollsInput = document.getElementById('ik-maxScrolls');
+  const ikScrollIntervalInput = document.getElementById('ik-scrollInterval');
+
   // Common
   const enableCsvCheckbox = document.getElementById('enableCsv');
   const enableHtmlCheckbox = document.getElementById('enableHtml');
@@ -84,6 +88,10 @@ document.addEventListener('DOMContentLoaded', () => {
       tbMaxPagesInput.value = data.tabelogConfig.maxPages || 10;
       tbScrollIntervalInput.value = data.tabelogConfig.scrollInterval || 1200;
     }
+    if (data.ikyuConfig) {
+      ikMaxScrollsInput.value = data.ikyuConfig.maxScrolls || 100;
+      ikScrollIntervalInput.value = data.ikyuConfig.scrollInterval || 1500;
+    }
     if (data.enableCsv !== undefined) enableCsvCheckbox.checked = data.enableCsv;
     if (data.enableHtml !== undefined) enableHtmlCheckbox.checked = data.enableHtml;
   });
@@ -104,6 +112,10 @@ document.addEventListener('DOMContentLoaded', () => {
       tabelogConfig: {
         maxPages: parseInt(tbMaxPagesInput.value),
         scrollInterval: parseInt(tbScrollIntervalInput.value)
+      },
+      ikyuConfig: {
+        maxScrolls: parseInt(ikMaxScrollsInput.value),
+        scrollInterval: parseInt(ikScrollIntervalInput.value)
       }
     });
   };
@@ -130,6 +142,8 @@ document.addEventListener('DOMContentLoaded', () => {
       switchTab('google');
     } else if (url.includes('tabelog.com')) {
       switchTab('tabelog');
+    } else if (url.includes('ikyu.com')) {
+      switchTab('ikyu');
     } else {
       switchTab('unsupported');
     }
@@ -210,9 +224,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Core Methods ---
   async function executeCommand(tabId, action, config, type) {
-    const scripts = type === 'tabelog' 
-      ? ['review-get-tabelog.js', 'engine-tabelog.js'] 
-      : ['review-get-google.js', 'engine-google.js'];
+    let scripts = [];
+    if (type === 'tabelog') {
+      scripts = ['review-get-tabelog.js', 'engine-tabelog.js'];
+    } else if (type === 'ikyu') {
+      scripts = ['review-get-ikyu.js', 'engine-ikyu.js'];
+    } else {
+      scripts = ['review-get-google.js', 'engine-google.js'];
+    }
+    
     await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
     await new Promise(r => setTimeout(r, 100));
 
@@ -235,8 +255,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   clearLogBtn.addEventListener('click', () => { logArea.innerHTML = ''; logSection.classList.add('hidden'); });
 
-  [enableCsvCheckbox, enableHtmlCheckbox, parentSelectorInput, moreButtonSelectorInput, reviewItemSelectorInput, scrollIntervalInput, maxScrollsInput, tbMaxPagesInput, tbScrollIntervalInput].forEach(el => {
-    el.addEventListener('change', saveSettings);
+  [enableCsvCheckbox, enableHtmlCheckbox, parentSelectorInput, moreButtonSelectorInput, reviewItemSelectorInput, scrollIntervalInput, maxScrollsInput, tbMaxPagesInput, tbScrollIntervalInput, ikMaxScrollsInput, ikScrollIntervalInput].forEach(el => {
+    if (el) el.addEventListener('change', saveSettings);
   });
 
   // Start Extraction
@@ -251,6 +271,13 @@ document.addEventListener('DOMContentLoaded', () => {
           config = {
             maxScrolls: parseInt(tbMaxPagesInput.value),
             scrollInterval: parseInt(tbScrollIntervalInput.value),
+            enableCsv: enableCsvCheckbox.checked,
+            enableHtml: enableHtmlCheckbox.checked
+          };
+      } else if (activeTab === 'ikyu') {
+          config = {
+            maxScrolls: parseInt(ikMaxScrollsInput.value),
+            scrollInterval: parseInt(ikScrollIntervalInput.value),
             enableCsv: enableCsvCheckbox.checked,
             enableHtml: enableHtmlCheckbox.checked
           };

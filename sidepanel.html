@@ -29,6 +29,7 @@
         <select id="service-select" class="select-box">
           <option value="google">Google 口コミ</option>
           <option value="tabelog">食べログ 口コミ</option>
+          <option value="ikyu">一休.com</option>
           <option value="unsupported" disabled>対応していません</option>
         </select>
       </div>
@@ -46,6 +47,7 @@
           <div class="supported-services">
             <span class="badge">Google マップ</span>
             <span class="badge">食べログ</span>
+            <span class="badge">一休.com</span>
           </div>
         </div>
       </section>
@@ -132,8 +134,6 @@
         </div>
       </section>
 
-      </section>
-
       <!-- Tabelog Tab Content -->
       <section id="tabelog-tab" class="tab-pane">
         <div class="tabelog-welcome">
@@ -160,6 +160,38 @@
             </label>
             <div class="input-with-unit">
               <input type="number" id="tb-scrollInterval" value="1200" min="500" max="5000" step="100">
+              <span class="unit">ms</span>
+            </div>
+          </div>
+        </div>
+      </section>
+ 
+      <!-- Ikyu Tab Content -->
+      <section id="ikyu-tab" class="tab-pane">
+        <div class="ikyu-welcome">
+          <div class="ikyu-icon">🏢</div>
+          <h3>一休.com 専用モード</h3>
+          <p>ホテル・旅館の口コミを自動で取得します。セレクタ設定は不要です。ページを開いて「実行」を押すと、「続きをみる」を自動クリックして全件取得します。</p>
+        </div>
+        
+        <div class="field-row">
+          <div class="field compact">
+            <label for="ik-maxScrolls">
+              <span class="label-icon">🔄</span>
+              最大スクロール回数
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="ik-maxScrolls" value="100" min="1" max="1000">
+              <span class="unit">回</span>
+            </div>
+          </div>
+          <div class="field compact">
+            <label for="ik-scrollInterval">
+              <span class="label-icon">⏱️</span>
+              スクロール待機
+            </label>
+            <div class="input-with-unit">
+              <input type="number" id="ik-scrollInterval" value="1500" min="500" max="10000" step="100">
               <span class="unit">ms</span>
             </div>
           </div>

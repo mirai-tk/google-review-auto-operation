@@ -201,7 +201,8 @@
     "*://*.google.co.zm/*",
     "*://*.google.co.zw/*",
     "*://*.google.cat/*",
-    "*://*.tabelog.com/*"
+    "*://*.tabelog.com/*",
+    "*://*.ikyu.com/*"
   ],
   "background": {
     "service_worker": "background.js"

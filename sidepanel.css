@@ -8,6 +8,10 @@
   /* Tabelog Theme (Orange) */
   --tabelog-primary: #ff8c00;
   --tabelog-hover: #e07b00;
+
+  /* Ikyu Theme (Deep Blue) */
+  --ikyu-primary: #003666;
+  --ikyu-hover: #004d92;
   
   --bg-dark: #0f172a;
   --card-bg: #1e293b;
@@ -33,6 +37,11 @@ body {
 body.theme-tabelog {
   --primary: var(--tabelog-primary);
   --primary-hover: var(--tabelog-hover);
+}
+
+body.theme-ikyu {
+  --primary: var(--ikyu-primary);
+  --primary-hover: var(--ikyu-hover);
 }
 
 .container {
@@ -97,14 +106,29 @@ body.theme-tabelog {
   display: block;
 }
 
-/* Tabelog Specific welcome area */
-.tabelog-welcome {
-  text-align: center;
-  background: rgba(255, 140, 0, 0.05);
-  border: 1px solid rgba(255, 140, 0, 0.15);
-  padding: 16px;
+/* Service-specific welcome areas */
+.tabelog-welcome, .ikyu-welcome {
+  background: linear-gradient(135deg, var(--primary) 0%, #001f3f 100%);
+  padding: 20px;
   border-radius: 12px;
-  margin-bottom: 16px;
+  text-align: center;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  color: white;
+}
+
+.tabelog-welcome {
+  background: linear-gradient(135deg, var(--tabelog-primary) 0%, #8b4513 100%);
+}
+
+.ikyu-welcome {
+  background: linear-gradient(135deg, var(--ikyu-primary) 0%, #001f3f 100%);
+}
+
+.tabelog-icon, .ikyu-icon {
+  font-size: 32px;
+  margin-bottom: 12px;
+  animation: float 3s ease-in-out infinite;
 }
 .tabelog-icon {
   font-size: 32px;
