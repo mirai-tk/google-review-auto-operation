@@ -187,14 +187,15 @@ document.addEventListener('DOMContentLoaded', () => {
     logArea.scrollTop = logArea.scrollHeight;
   };
 
-  const setRunningState = (running) => {
+  const setRunningState = (running, statusMsg = null) => {
     isRunning = running;
     startBtn.disabled = running;
     stopBtn.disabled = !running;
+    
     if (running) {
       statusSection.classList.remove('hidden');
       statusIndicator.className = 'status-indicator running';
-      statusText.textContent = '取得中...';
+      statusText.textContent = statusMsg || '取得中...';
       startTime = Date.now();
       timerInterval = setInterval(() => {
         const elapsed = Math.floor((Date.now() - startTime) / 1000);
@@ -202,6 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 1000);
     } else {
       statusIndicator.className = 'status-indicator completed';
+      statusText.textContent = statusMsg || (statusText.textContent === '停止中' ? '停止中' : '出力完了');
       if (timerInterval) clearInterval(timerInterval);
     }
   };
@@ -275,6 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
   stopBtn.addEventListener('click', async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     await executeCommand(tab.id, 'stop', null, activeTab);
+    setRunningState(false, '停止中');
   });
 
 
@@ -369,15 +372,23 @@ document.addEventListener('DOMContentLoaded', () => {
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === 'progress') {
       scrollCount.textContent = msg.scrolls;
-      const pct = Math.min((msg.scrolls / (parseInt(tbMaxPagesInput.value) || 50)) * 100, 100);
+      
+      let maxVal = 50;
+      if (activeTab === 'tabelog') {
+          maxVal = parseInt(tbMaxPagesInput.value) || 10;
+      } else {
+          maxVal = parseInt(maxScrollsInput.value) || 500;
+      }
+      
+      const pct = Math.min((msg.scrolls / maxVal) * 100, 100);
       progressFill.style.width = `${pct}%`;
     }
     if (msg.type === 'log') addLog(msg.message, msg.level);
     if (msg.type === 'completed') {
       reviewCount.textContent = msg.reviewsParsed;
-      setRunningState(false);
+      setRunningState(false, '出力完了');
       addLog(`全ての解析が完了しました (件数: ${msg.reviewsParsed})`, 'success');
     }
-    if (msg.type === 'stopped') setRunningState(false);
+    if (msg.type === 'stopped') setRunningState(false, '停止中');
   });
 });
