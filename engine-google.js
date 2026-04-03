@@ -58,6 +58,12 @@
     const { parentSelector, reviewItemSelector } = config;
     const parentEl = document.querySelector(parentSelector);
     if (!parentEl) return { error: '親要素が見つかりません' };
+
+    // review-get-google.js のロジックを使用
+    if (window.__serviceExtractor && window.__serviceExtractor.getPreview) {
+      return window.__serviceExtractor.getPreview(parentEl, reviewItemSelector);
+    }
+    
     const item = parentEl.querySelector(reviewItemSelector || '.jftiEf');
     if (!item) return { error: '口コミ枠が見つかりません' };
     return { html: item.innerHTML, tagName: item.tagName.toLowerCase(), className: item.className };
@@ -144,21 +150,17 @@
       
       if (enableHtml) downloadHTML(parentEl.innerHTML);
 
-      const items = parentEl.querySelectorAll(reviewItemSelector || '.jftiEf');
+      // 解析ロジックを review-get-google.js に集約
+      const items = window.__serviceExtractor 
+        ? window.__serviceExtractor.findElements(parentEl, reviewItemSelector)
+        : parentEl.querySelectorAll(reviewItemSelector || '.jftiEf');
+
       const reviews = Array.from(items).map((el, i) => {
-          const res = { name: '', rating: '', date: '', comment: '' };
-          for (const key in mappings) {
-              const m = mappings[key];
-              if (m.path) {
-                  const target = el.querySelector(m.path);
-                  if (target) {
-                      if (m.mode === 'text') res[key] = target.textContent.trim();
-                      else if (m.mode === 'aria') res[key] = target.getAttribute('aria-label') || '';
-                      else if (m.mode === 'attr') res[key] = target.getAttribute(m.attr) || '';
-                  }
-              }
+          if (window.__serviceExtractor && window.__serviceExtractor.parseElement) {
+            return window.__serviceExtractor.parseElement(el, i, mappings);
           }
-          return res;
+          // fallback
+          return { name: el.innerText.substring(0, 10) };
       });
 
       if (enableCsv) downloadCSV(reviews);

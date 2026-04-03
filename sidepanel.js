@@ -43,7 +43,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Modal
   const mappingModal = document.getElementById('mappingModal');
-  const modalField = document.getElementById('modalField');
+  const modalSnippet = document.getElementById('modalSnippet');
+  const modalTargetLabel = document.getElementById('modalTargetLabel');
+  const modalCloseBtn = document.getElementById('modalCloseBtn');
   const modalMode = document.getElementById('modalMode');
   const modalAttrName = document.getElementById('modalAttrName');
   const modalAttrField = document.getElementById('modalAttrField');
@@ -65,8 +67,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let pendingMapping = null;
 
   // --- Functions ---
-  chrome.storage.local.get(['activeTab', 'googleConfig', 'tabelogConfig', 'enableCsv', 'enableHtml'], (data) => {
-    if (data.activeTab) switchTab(data.activeTab);
+  chrome.storage.local.get(['googleConfig', 'tabelogConfig', 'enableCsv', 'enableHtml'], (data) => {
+    // URLによる自動検知を優先するため、data.activeTab の復元は行わない
     if (data.googleConfig) {
       parentSelectorInput.value = data.googleConfig.parentSelector || '';
       moreButtonSelectorInput.value = data.googleConfig.moreButtonSelector || '';
@@ -110,9 +112,53 @@ document.addEventListener('DOMContentLoaded', () => {
     activeTab = tabId;
     if (serviceSelect) serviceSelect.value = tabId;
     tabPanes.forEach(pane => pane.classList.toggle('active', pane.id === `${tabId}-tab`));
-    document.body.className = `theme-${tabId}`;
+    
+    // UI states depending on service
+    if (tabId === 'unsupported') {
+        document.body.className = '';
+        startBtn.disabled = true;
+    } else {
+        document.body.className = `theme-${tabId}`;
+        startBtn.disabled = false;
+    }
     saveSettings();
   };
+
+  const detectService = (url) => {
+    if (!url) return;
+    if (url.includes('google.com') || url.includes('google.co.jp')) {
+      switchTab('google');
+    } else if (url.includes('tabelog.com')) {
+      switchTab('tabelog');
+    } else {
+      switchTab('unsupported');
+    }
+  };
+
+  // 初期化：現在のタブのURLをチェック
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    if (tabs[0] && tabs[0].url) {
+      detectService(tabs[0].url);
+    }
+  });
+
+  // タブのURLが更新された場合
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.url) {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0] && tabs[0].id === tabId) {
+          detectService(changeInfo.url);
+        }
+      });
+    }
+  });
+
+  // アクティブなタブが切り替わった場合
+  chrome.tabs.onActivated.addListener((activeInfo) => {
+    chrome.tabs.get(activeInfo.tabId, (tab) => {
+      if (tab.url) detectService(tab.url);
+    });
+  });
 
   const updateMappingUI = () => {
     for (const key in googleMappings) {
@@ -162,7 +208,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- Core Methods ---
   async function executeCommand(tabId, action, config, type) {
-    const scripts = type === 'tabelog' ? ['engine-tabelog.js'] : ['engine-google.js'];
+    const scripts = type === 'tabelog' 
+      ? ['review-get-tabelog.js', 'engine-tabelog.js'] 
+      : ['review-get-google.js', 'engine-google.js'];
     await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
     await new Promise(r => setTimeout(r, 100));
 
@@ -229,42 +277,50 @@ document.addEventListener('DOMContentLoaded', () => {
     await executeCommand(tab.id, 'stop', null, activeTab);
   });
 
+
   // Preview (Google Only)
   getPreviewBtn.addEventListener('click', async () => {
     const parentSelector = parentSelectorInput.value.trim();
     if (!parentSelector) return addLog('親要素を入力してください', 'error');
     try {
+      addLog('プレビューを取得中...', 'info');
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const result = await executeCommand(tab.id, 'getPreview', { parentSelector, reviewItemSelector: reviewItemSelectorInput.value }, 'google');
       if (result.error) throw new Error(result.error);
+      
+      // データのみ格納、ポップアップを表示しない
       previewContainer.innerHTML = result.html;
-      previewSection.classList.remove('hidden');
+      
       mappingSection.classList.remove('hidden');
-      addLog('プレビューを取得しました', 'success');
+      addLog('プレビューを取得しました。各項目の「指定」ボタンから割り当ててください。', 'success');
     } catch (err) { addLog(err.message, 'error'); }
   });
 
-  closePreviewBtn.addEventListener('click', () => {
-    previewSection.classList.add('hidden');
+  const hideAllModals = () => {
+    mappingModal.classList.add('hidden');
     currentPickingField = null;
-    previewContainer.classList.remove('picking-mode');
     document.querySelectorAll('.pick-btn').forEach(b => b.classList.remove('active'));
-  });
+  };
+
+  if (modalCloseBtn) modalCloseBtn.addEventListener('click', hideAllModals);
+  modalCancelBtn.addEventListener('click', hideAllModals);
 
   document.querySelectorAll('.pick-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const field = btn.dataset.field;
-      if (currentPickingField === field) {
-        currentPickingField = null;
-        btn.classList.remove('active');
-        previewContainer.classList.remove('picking-mode');
-      } else {
-        document.querySelectorAll('.pick-btn').forEach(b => b.classList.remove('active'));
-        currentPickingField = field;
-        btn.classList.add('active');
-        previewContainer.classList.add('picking-mode');
-        addLog(`${btn.parentElement.querySelector('.mapping-label').textContent}の場所を選択してください`, 'info');
+      if (!previewContainer.innerHTML) {
+          return addLog('先に「プレビュー取得」を実行してください', 'warn');
       }
+      const field = btn.dataset.field;
+      currentPickingField = field;
+      document.querySelectorAll('.pick-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      
+      const fieldName = btn.parentElement.querySelector('.mapping-label').textContent;
+      modalTargetLabel.textContent = `「${fieldName}」の解析設定`;
+      modalSnippet.textContent = 'プレビューから対象の要素をクリックしてください...';
+      
+      mappingModal.classList.remove('hidden');
+      addLog(`${fieldName}をプレビューから選択してください`, 'info');
     });
   });
 
@@ -286,18 +342,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const path = parts.join(' > ');
     pendingMapping = { path };
+    
+    // フィールド名を表示して、抽出方式のみ選ばせる
+    const fieldName = document.querySelector(`.mapping-item[data-field="${currentPickingField}"] .mapping-label`).textContent;
+    modalTargetLabel.textContent = `「${fieldName}」の設定`;
+    modalSnippet.textContent = target.textContent.trim().substring(0, 100) || '(テキストなし)';
+    
     mappingModal.classList.remove('hidden');
   });
 
   modalSaveBtn.addEventListener('click', () => {
-    const field = modalField.value;
+    const field = currentPickingField;
+    if (!field || !pendingMapping) {
+        return addLog('要素が選択されていません', 'warn');
+    }
     googleMappings[field] = { path: pendingMapping.path, mode: modalMode.value, attr: modalAttrName.value };
     updateMappingUI();
     saveSettings();
-    addLog(`「${field}」に割り当てました`, 'success');
-    mappingModal.classList.add('hidden');
-    currentPickingField = null;
-    previewContainer.classList.remove('picking-mode');
+    addLog(`「${field}」の設定を保存しました`, 'success');
+    hideAllModals();
   });
   modalMode.addEventListener('change', () => modalAttrField.classList.toggle('hidden', modalMode.value !== 'attr'));
   modalCancelBtn.addEventListener('click', () => mappingModal.classList.add('hidden'));

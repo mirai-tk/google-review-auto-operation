@@ -27,8 +27,9 @@
           対象サービス
         </label>
         <select id="service-select" class="select-box">
-          <option value="google" selected>Google 口コミ</option>
+          <option value="google">Google 口コミ</option>
           <option value="tabelog">食べログ 口コミ</option>
+          <option value="unsupported" disabled>対応していません</option>
         </select>
       </div>
     </section>
@@ -36,6 +37,19 @@
     <!-- Settings Content -->
     <main class="tab-content">
       
+      <!-- Unsupported Tab Content -->
+      <section id="unsupported-tab" class="tab-pane">
+        <div class="empty-state">
+          <div class="empty-icon">⚠️</div>
+          <h3>このページは現在対応していません</h3>
+          <p>Google マップ または 食べログ の口コミページでご利用ください。</p>
+          <div class="supported-services">
+            <span class="badge">Google マップ</span>
+            <span class="badge">食べログ</span>
+          </div>
+        </div>
+      </section>
+
       <!-- Google Tab Content -->
       <section id="google-tab" class="tab-pane active">
         <div class="field">
@@ -90,45 +104,34 @@
             <p class="hint">CSV解析時に、ひとつの口コミとして扱う要素のセレクタです。</p>
         </div>
 
-        <!-- Mapping Section (Internal to Google Tab) -->
+        <!-- Mapping Section -->
         <div id="mappingSection" class="mapping-section hidden">
           <div class="mapping-header">項目の解析設定 (プレビューから指定)</div>
           <div class="mapping-grid">
             <div class="mapping-item" data-field="name">
               <span class="mapping-label">名前</span>
               <input type="text" id="nameSelector" placeholder="自動解析" readonly>
-              <span class="mapping-detail" id="nameModeDisplay"></span>
               <button class="pick-btn" data-field="name">指定</button>
             </div>
             <div class="mapping-item" data-field="rating">
               <span class="mapping-label">評価</span>
               <input type="text" id="ratingSelector" placeholder="自動解析" readonly>
-              <span class="mapping-detail" id="ratingModeDisplay"></span>
               <button class="pick-btn" data-field="rating">指定</button>
             </div>
             <div class="mapping-item" data-field="date">
               <span class="mapping-label">いつ頃</span>
               <input type="text" id="dateSelector" placeholder="自動解析" readonly>
-              <span class="mapping-detail" id="dateModeDisplay"></span>
               <button class="pick-btn" data-field="date">指定</button>
             </div>
             <div class="mapping-item" data-field="comment">
               <span class="mapping-label">本文</span>
               <input type="text" id="commentSelector" placeholder="自動解析" readonly>
-              <span class="mapping-detail" id="commentModeDisplay"></span>
               <button class="pick-btn" data-field="comment">指定</button>
             </div>
           </div>
         </div>
+      </section>
 
-        <!-- Live Preview Area -->
-        <div id="previewSection" class="preview-section hidden">
-          <div class="preview-header">
-            <span>プレビュー (クリックして割り当て)</span>
-            <button id="closePreviewBtn" class="btn-close">✕</button>
-          </div>
-          <div id="previewContainer" class="preview-container"></div>
-        </div>
       </section>
 
       <!-- Tabelog Tab Content -->
@@ -240,42 +243,44 @@
     </section>
   </div>
 
-  <!-- Mapping Settings Modal (Shared) -->
-  <div id="mappingModal" class="modal-overlay hidden">
-    <div class="modal-card">
-      <div class="modal-header">項目を割り当て</div>
-      <div class="modal-body">
-        <div id="modalSnippet" class="modal-snippet"></div>
-        <div class="modal-fields">
-          <div class="modal-field">
-            <label for="modalField">対象フィールド</label>
-            <select id="modalField">
-              <option value="name">名前</option>
-              <option value="rating">評価</option>
-              <option value="date">いつ頃</option>
-              <option value="comment">本文</option>
-            </select>
+      <!-- Unified Mapping Modal -->
+      <div id="mappingModal" class="modal-overlay hidden">
+        <div class="modal-card wide">
+          <div class="modal-header">
+            <span id="modalTargetLabel">項目の解析設定</span>
+            <button id="modalCloseBtn" class="btn-close">✕</button>
           </div>
-          <div class="modal-field">
-            <label for="modalMode">抽出方式</label>
-            <select id="modalMode">
-              <option value="text">テキスト内容</option>
-              <option value="aria">aria-label 属性</option>
-              <option value="attr">その他の属性</option>
-            </select>
+          <div class="modal-body">
+            <div class="modal-section-title">1. プレビューから要素を選択</div>
+            <p class="hint">取得したい箇所をクリックしてください。</p>
+            <div id="previewContainer" class="preview-container picking-mode"></div>
+            
+            <div class="modal-divider"></div>
+
+            <div class="modal-section-title">2. 抽出方式の設定</div>
+            <div id="modalSnippet" class="modal-snippet">要素を選択してください...</div>
+            
+            <div class="modal-fields">
+              <div class="modal-field">
+                <label for="modalMode">抽出方式</label>
+                <select id="modalMode">
+                  <option value="text">テキスト内容 (innerText)</option>
+                  <option value="aria">属性: aria-label</option>
+                  <option value="attr">その他の属性</option>
+                </select>
+              </div>
+              <div id="modalAttrField" class="modal-field hidden">
+                <label for="modalAttrName">属性名</label>
+                <input type="text" id="modalAttrName" placeholder="例: data-value">
+              </div>
+            </div>
           </div>
-          <div id="modalAttrField" class="modal-field hidden">
-            <label for="modalAttrName">属性名</label>
-            <input type="text" id="modalAttrName" placeholder="例: data-value">
+          <div class="modal-footer">
+            <button id="modalCancelBtn" class="btn btn-secondary">キャンセル</button>
+            <button id="modalSaveBtn" class="btn btn-primary">設定を保存する</button>
           </div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button id="modalCancelBtn" class="btn btn-secondary">キャンセル</button>
-        <button id="modalSaveBtn" class="btn btn-primary">割り当てる</button>
-      </div>
-    </div>
-  </div>
 
   <script src="sidepanel.js"></script>
 </body>
