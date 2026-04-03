@@ -223,6 +223,43 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- Core Methods ---
+  /**
+   * 最適なフレームIDを特定する (リトライ付き)
+   */
+  async function findBestFrame(tabId, config, type) {
+    let parentSel = config?.parentSelector;
+    if (type === 'google' || !parentSel) {
+        parentSel = '.m6B62e, .jftiEf, .review-dialog-list, .lS37K, [data-review-id]'; 
+    }
+
+    // 最大3秒間、500msおきにリトライ
+    for (let i = 0; i < 6; i++) {
+        const frames = await chrome.webNavigation.getAllFrames({ tabId });
+        const checks = frames.map(async (f) => {
+          try {
+            const res = await chrome.scripting.executeScript({
+              target: { tabId, frameIds: [f.frameId] },
+              args: [parentSel],
+              func: (sel) => {
+                  const selectors = sel.split(',').map(s => s.trim());
+                  return selectors.some(s => !!document.querySelector(s));
+              }
+            });
+            return { frameId: f.frameId, found: res[0]?.result };
+          } catch (e) { return { frameId: f.frameId, found: false }; }
+        });
+
+        const results = await Promise.all(checks);
+        const match = results.find(r => r.found);
+        if (match) return match.frameId;
+
+        await new Promise(r => setTimeout(r, 500));
+        if (i > 0) addLog(`Retrying to find review element... (${i}/5)`, 'info');
+    }
+    
+    return 0; // 見つからなければトップ
+  }
+
   async function executeCommand(tabId, action, config, type) {
     let scripts = [];
     if (type === 'tabelog') {
@@ -233,11 +270,15 @@ document.addEventListener('DOMContentLoaded', () => {
       scripts = ['review-get-google.js', 'engine-google.js'];
     }
     
-    await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
+    // 最適なフレームを見つけて注入
+    const frameId = await findBestFrame(tabId, config, type);
+    addLog(`Target Frame identified: ${frameId === 0 ? 'Top' : 'iframe(' + frameId + ')'}`, 'info');
+
+    await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: scripts });
     await new Promise(r => setTimeout(r, 100));
 
     const results = await chrome.scripting.executeScript({
-      target: { tabId },
+      target: { tabId, frameIds: [frameId] },
       args: [action, config],
       func: async (act, cfg) => {
         if (!window.__reviewExtractor) return { error: 'Engine failed' };
