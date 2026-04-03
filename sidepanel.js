@@ -1,0 +1,320 @@
+/**
+ * Review Data Extractor - Sidepanel UI Controller
+ */
+
+document.addEventListener('DOMContentLoaded', () => {
+  // --- DOM elements ---
+  const serviceSelect = document.getElementById('service-select');
+  const tabPanes = document.querySelectorAll('.tab-pane');
+  
+  // Google
+  const parentSelectorInput = document.getElementById('parentSelector');
+  const moreButtonSelectorInput = document.getElementById('moreButtonSelector');
+  const reviewItemSelectorInput = document.getElementById('reviewItemSelector');
+  const scrollIntervalInput = document.getElementById('scrollInterval');
+  const maxScrollsInput = document.getElementById('maxScrolls');
+  const getPreviewBtn = document.getElementById('getPreviewBtn');
+  const mappingSection = document.getElementById('mappingSection');
+  const previewSection = document.getElementById('previewSection');
+  const previewContainer = document.getElementById('previewContainer');
+  const closePreviewBtn = document.getElementById('closePreviewBtn');
+
+  // Tabelog
+  const tbMaxPagesInput = document.getElementById('tb-maxPages');
+  const tbScrollIntervalInput = document.getElementById('tb-scrollInterval');
+
+  // Common
+  const enableCsvCheckbox = document.getElementById('enableCsv');
+  const enableHtmlCheckbox = document.getElementById('enableHtml');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  
+  // Status Display
+  const statusSection = document.getElementById('statusSection');
+  const statusIndicator = document.getElementById('statusIndicator');
+  const statusText = document.getElementById('statusText');
+  const scrollCount = document.getElementById('scrollCount');
+  const reviewCount = document.getElementById('reviewCount');
+  const elapsedTime = document.getElementById('elapsedTime');
+  const progressFill = document.getElementById('progressFill');
+  const logSection = document.getElementById('logSection');
+  const logArea = document.getElementById('logArea');
+  const clearLogBtn = document.getElementById('clearLogBtn');
+
+  // Modal
+  const mappingModal = document.getElementById('mappingModal');
+  const modalField = document.getElementById('modalField');
+  const modalMode = document.getElementById('modalMode');
+  const modalAttrName = document.getElementById('modalAttrName');
+  const modalAttrField = document.getElementById('modalAttrField');
+  const modalCancelBtn = document.getElementById('modalCancelBtn');
+  const modalSaveBtn = document.getElementById('modalSaveBtn');
+
+  // --- State ---
+  let activeTab = 'google';
+  let googleMappings = {
+    name: { path: '', mode: 'text', attr: '' },
+    rating: { path: '', mode: 'aria', attr: '' },
+    date: { path: '', mode: 'text', attr: '' },
+    comment: { path: '', mode: 'text', attr: '' }
+  };
+  let isRunning = false;
+  let startTime = null;
+  let timerInterval = null;
+  let currentPickingField = null;
+  let pendingMapping = null;
+
+  // --- Functions ---
+  chrome.storage.local.get(['activeTab', 'googleConfig', 'tabelogConfig', 'enableCsv', 'enableHtml'], (data) => {
+    if (data.activeTab) switchTab(data.activeTab);
+    if (data.googleConfig) {
+      parentSelectorInput.value = data.googleConfig.parentSelector || '';
+      moreButtonSelectorInput.value = data.googleConfig.moreButtonSelector || '';
+      reviewItemSelectorInput.value = data.googleConfig.reviewItemSelector || '';
+      scrollIntervalInput.value = data.googleConfig.scrollInterval || 800;
+      maxScrollsInput.value = data.googleConfig.maxScrolls || 500;
+      if (data.googleConfig.mappings) {
+          googleMappings = data.googleConfig.mappings;
+          updateMappingUI();
+      }
+    }
+    if (data.tabelogConfig) {
+      tbMaxPagesInput.value = data.tabelogConfig.maxPages || 10;
+      tbScrollIntervalInput.value = data.tabelogConfig.scrollInterval || 1200;
+    }
+    if (data.enableCsv !== undefined) enableCsvCheckbox.checked = data.enableCsv;
+    if (data.enableHtml !== undefined) enableHtmlCheckbox.checked = data.enableHtml;
+  });
+
+  const saveSettings = () => {
+    chrome.storage.local.set({
+      activeTab,
+      enableCsv: enableCsvCheckbox.checked,
+      enableHtml: enableHtmlCheckbox.checked,
+      googleConfig: {
+        parentSelector: parentSelectorInput.value,
+        moreButtonSelector: moreButtonSelectorInput.value,
+        reviewItemSelector: reviewItemSelectorInput.value,
+        scrollInterval: parseInt(scrollIntervalInput.value),
+        maxScrolls: parseInt(maxScrollsInput.value),
+        mappings: googleMappings
+      },
+      tabelogConfig: {
+        maxPages: parseInt(tbMaxPagesInput.value),
+        scrollInterval: parseInt(tbScrollIntervalInput.value)
+      }
+    });
+  };
+
+  const switchTab = (tabId) => {
+    activeTab = tabId;
+    if (serviceSelect) serviceSelect.value = tabId;
+    tabPanes.forEach(pane => pane.classList.toggle('active', pane.id === `${tabId}-tab`));
+    document.body.className = `theme-${tabId}`;
+    saveSettings();
+  };
+
+  const updateMappingUI = () => {
+    for (const key in googleMappings) {
+      const input = document.getElementById(`${key}Selector`);
+      const modeDisplay = document.getElementById(`${key}ModeDisplay`);
+      if (input) {
+        input.value = googleMappings[key].path || '';
+        if (modeDisplay) {
+            const m = googleMappings[key];
+            const attr = m.mode === 'attr' ? `:${m.attr}` : '';
+            modeDisplay.textContent = m.path ? `[${m.mode}${attr}]` : '';
+        }
+        input.parentElement.classList.toggle('active', !!googleMappings[key].path);
+      }
+    }
+    if (Object.values(googleMappings).some(m => m.path)) mappingSection.classList.remove('hidden');
+  };
+
+  const addLog = (message, level = 'info') => {
+    logSection.classList.remove('hidden');
+    const entry = document.createElement('div');
+    entry.className = `log-entry ${level}`;
+    const time = new Date().toLocaleTimeString('ja-JP');
+    entry.innerHTML = `<span class="time">[${time}]</span> ${message}`;
+    logArea.appendChild(entry);
+    logArea.scrollTop = logArea.scrollHeight;
+  };
+
+  const setRunningState = (running) => {
+    isRunning = running;
+    startBtn.disabled = running;
+    stopBtn.disabled = !running;
+    if (running) {
+      statusSection.classList.remove('hidden');
+      statusIndicator.className = 'status-indicator running';
+      statusText.textContent = '取得中...';
+      startTime = Date.now();
+      timerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        elapsedTime.textContent = `${elapsed}s`;
+      }, 1000);
+    } else {
+      statusIndicator.className = 'status-indicator completed';
+      if (timerInterval) clearInterval(timerInterval);
+    }
+  };
+
+  // --- Core Methods ---
+  async function executeCommand(tabId, action, config, type) {
+    const scripts = type === 'tabelog' ? ['engine-tabelog.js'] : ['engine-google.js'];
+    await chrome.scripting.executeScript({ target: { tabId }, files: scripts });
+    await new Promise(r => setTimeout(r, 100));
+
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [action, config],
+      func: async (act, cfg) => {
+        if (!window.__reviewExtractor) return { error: 'Engine failed' };
+        if (act === 'start') return window.__reviewExtractor.start(cfg);
+        if (act === 'stop') return window.__reviewExtractor.stop();
+        if (act === 'getPreview') return window.__reviewExtractor.getPreview(cfg);
+      }
+    });
+    return results[0]?.result;
+  }
+
+  // --- Listeners ---
+  if (serviceSelect) {
+    serviceSelect.addEventListener('change', () => switchTab(serviceSelect.value));
+  }
+  clearLogBtn.addEventListener('click', () => { logArea.innerHTML = ''; logSection.classList.add('hidden'); });
+
+  [enableCsvCheckbox, enableHtmlCheckbox, parentSelectorInput, moreButtonSelectorInput, reviewItemSelectorInput, scrollIntervalInput, maxScrollsInput, tbMaxPagesInput, tbScrollIntervalInput].forEach(el => {
+    el.addEventListener('change', saveSettings);
+  });
+
+  // Start Extraction
+  startBtn.addEventListener('click', async () => {
+    setRunningState(true);
+    addLog(`解析処理を開始します (${activeTab})`, 'info');
+
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      let config;
+      if (activeTab === 'tabelog') {
+          config = {
+            maxScrolls: parseInt(tbMaxPagesInput.value),
+            scrollInterval: parseInt(tbScrollIntervalInput.value),
+            enableCsv: enableCsvCheckbox.checked,
+            enableHtml: enableHtmlCheckbox.checked
+          };
+      } else {
+          config = {
+            parentSelector: parentSelectorInput.value.trim(),
+            reviewItemSelector: reviewItemSelectorInput.value.trim(),
+            moreButtonSelector: moreButtonSelectorInput.value.trim(),
+            scrollInterval: parseInt(scrollIntervalInput.value) || 800,
+            maxScrolls: parseInt(maxScrollsInput.value) || 500,
+            enableCsv: enableCsvCheckbox.checked,
+            enableHtml: enableHtmlCheckbox.checked,
+            mappings: googleMappings
+          };
+      }
+
+      await executeCommand(tab.id, 'start', config, activeTab);
+    } catch (err) {
+      addLog(err.message, 'error');
+      setRunningState(false);
+    }
+  });
+
+  stopBtn.addEventListener('click', async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await executeCommand(tab.id, 'stop', null, activeTab);
+  });
+
+  // Preview (Google Only)
+  getPreviewBtn.addEventListener('click', async () => {
+    const parentSelector = parentSelectorInput.value.trim();
+    if (!parentSelector) return addLog('親要素を入力してください', 'error');
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const result = await executeCommand(tab.id, 'getPreview', { parentSelector, reviewItemSelector: reviewItemSelectorInput.value }, 'google');
+      if (result.error) throw new Error(result.error);
+      previewContainer.innerHTML = result.html;
+      previewSection.classList.remove('hidden');
+      mappingSection.classList.remove('hidden');
+      addLog('プレビューを取得しました', 'success');
+    } catch (err) { addLog(err.message, 'error'); }
+  });
+
+  closePreviewBtn.addEventListener('click', () => {
+    previewSection.classList.add('hidden');
+    currentPickingField = null;
+    previewContainer.classList.remove('picking-mode');
+    document.querySelectorAll('.pick-btn').forEach(b => b.classList.remove('active'));
+  });
+
+  document.querySelectorAll('.pick-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const field = btn.dataset.field;
+      if (currentPickingField === field) {
+        currentPickingField = null;
+        btn.classList.remove('active');
+        previewContainer.classList.remove('picking-mode');
+      } else {
+        document.querySelectorAll('.pick-btn').forEach(b => b.classList.remove('active'));
+        currentPickingField = field;
+        btn.classList.add('active');
+        previewContainer.classList.add('picking-mode');
+        addLog(`${btn.parentElement.querySelector('.mapping-label').textContent}の場所を選択してください`, 'info');
+      }
+    });
+  });
+
+  previewContainer.addEventListener('click', (e) => {
+    if (!currentPickingField) return;
+    e.preventDefault(); e.stopPropagation();
+    const target = e.target;
+    if (target === previewContainer) return;
+
+    // Relative path nth-child
+    const parts = [];
+    let node = target;
+    while (node && node !== previewContainer.firstElementChild) {
+      const p = node.parentElement;
+      if (!p) break;
+      const idx = Array.prototype.indexOf.call(p.children, node) + 1;
+      parts.unshift(`${node.tagName.toLowerCase()}:nth-child(${idx})`);
+      node = p;
+    }
+    const path = parts.join(' > ');
+    pendingMapping = { path };
+    mappingModal.classList.remove('hidden');
+  });
+
+  modalSaveBtn.addEventListener('click', () => {
+    const field = modalField.value;
+    googleMappings[field] = { path: pendingMapping.path, mode: modalMode.value, attr: modalAttrName.value };
+    updateMappingUI();
+    saveSettings();
+    addLog(`「${field}」に割り当てました`, 'success');
+    mappingModal.classList.add('hidden');
+    currentPickingField = null;
+    previewContainer.classList.remove('picking-mode');
+  });
+  modalMode.addEventListener('change', () => modalAttrField.classList.toggle('hidden', modalMode.value !== 'attr'));
+  modalCancelBtn.addEventListener('click', () => mappingModal.classList.add('hidden'));
+
+  // Universal Messaging
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg.type === 'progress') {
+      scrollCount.textContent = msg.scrolls;
+      const pct = Math.min((msg.scrolls / (parseInt(tbMaxPagesInput.value) || 50)) * 100, 100);
+      progressFill.style.width = `${pct}%`;
+    }
+    if (msg.type === 'log') addLog(msg.message, msg.level);
+    if (msg.type === 'completed') {
+      reviewCount.textContent = msg.reviewsParsed;
+      setRunningState(false);
+      addLog(`全ての解析が完了しました (件数: ${msg.reviewsParsed})`, 'success');
+    }
+    if (msg.type === 'stopped') setRunningState(false);
+  });
+});

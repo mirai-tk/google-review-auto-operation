@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Google Review HTML Extractor",
+  "name": "Review Data Extractor",
   "version": "1.0.1",
-  "description": "Googleマップ・検索の口コミを自動スクロール＆「もっと見る」クリックし、HTMLをダウンロードする拡張機能",
+  "description": "Google・食べログの口コミデータを自動スクロール＆ページ遷移で一括取得・CSV保存する拡張機能",
   "permissions": [
     "activeTab",
     "scripting",
@@ -199,13 +199,14 @@
     "*://*.google.co.za/*",
     "*://*.google.co.zm/*",
     "*://*.google.co.zw/*",
-    "*://*.google.cat/*"
+    "*://*.google.cat/*",
+    "*://*.tabelog.com/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "side_panel": {
-    "default_path": "popup.html"
+    "default_path": "sidepanel.html"
   },
   "action": {
     "default_icon": {
